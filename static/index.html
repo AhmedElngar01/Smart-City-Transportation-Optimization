@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cairo Transport Optimization System</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- Custom Styles -->
+    <link rel="stylesheet" href="/static/css/variables.css" />
+    <link rel="stylesheet" href="/static/css/base.css" />
+    <link rel="stylesheet" href="/static/css/layout.css" />
+    <link rel="stylesheet" href="/static/css/components.css" />
+    <link rel="stylesheet" href="/static/css/animations.css" />
+</head>
+<body>
+
+    <div class="navbar">
+        <div class="logo-box">
+            <h2>Cairo Transport</h2>
+            <div class="subtitle">Smart City Optimization — CSE112</div>
+        </div>
+        <button class="active" onclick="switchTab('tab1')">🗺️ Network Map</button>
+        <button onclick="switchTab('tab2')">🌲 MST Designer</button>
+        <button onclick="switchTab('tab3')">🚗 Route Planner</button>
+        <button onclick="switchTab('tab4')">🚑 Emergency</button>
+        <button onclick="switchTab('tab5')">📊 Analytics</button>
+        <button onclick="switchTab('tab6')">🤖 ML Forecast</button>
+    </div>
+
+    <div class="tab-wrapper">
+        <!-- TAB 1: Network Map -->
+        <div id="tab1" class="tab-content active">
+            <div class="map-container">
+                <div id="map1" style="flex-grow:1;"></div>
+                <div class="stats-bar" id="map-stats">
+                    <!-- populated dynamically -->
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: MST Designer -->
+        <div id="tab2" class="tab-content">
+            <div class="split-layout">
+                <div class="panel">
+                    <h3>MST Designer</h3>
+                    <div class="form-group">
+                        <label><input type="checkbox" id="mst-use-potential" checked> Include Potential Roads</label>
+                    </div>
+                    <div class="form-group">
+                        <label>Time Period</label>
+                        <select id="mst-time">
+                            <option value="morning">Morning Peak</option>
+                            <option value="afternoon">Afternoon</option>
+                            <option value="evening">Evening Peak</option>
+                            <option value="night">Night</option>
+                        </select>
+                    </div>
+                    <button class="action-btn" onclick="runMST()">Run Kruskal's MST</button>
+                    
+                    <div class="error-banner" id="mst-error"></div>
+                    
+                    <div id="mst-results" style="display:none;">
+                        <div class="card">
+                            <h4>💰 Cost Analysis</h4>
+                            <div>New Roads Cost: <b id="mst-cost"></b> M EGP</div>
+                            <div style="margin-top:8px; font-size:13px; color:#a0aec0;">
+                                Estimated Savings vs Full Build:<br>
+                                <b style="color:#68d391" id="mst-savings"></b>% by reusing existing roads
+                            </div>
+                        </div>
+                        
+                        <div class="card" style="padding:10px;">
+                            <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
+                                <span>Total edges: <b id="mst-total"></b></span>
+                                <span>Existing: <b id="mst-existing"></b></span>
+                            </div>
+                            <div id="mst-pot-note" class="note-text" style="display:none;">
+                                ℹ️ All optimal connections already exist in current network
+                            </div>
+                        </div>
+                        
+                        <button class="action-btn secondary" onclick="toggleMstTable()" style="padding:8px; font-size:13px;">Show/Hide MST Edges</button>
+                        <div id="mst-table-wrap" style="display:none; max-height:200px; overflow-y:auto; margin-top:10px;">
+                            <table id="mst-table">
+                                <thead><tr><th>From</th><th>To</th><th>Dist</th><th>Type</th></tr></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="map-container" id="map2">
+                    <div class="loading-overlay" id="loading2"><div class="spinner"></div>Running MST...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: Route Planner -->
+        <div id="tab3" class="tab-content">
+            <div class="split-layout">
+                <div class="panel">
+                    <h3>Route Planner</h3>
+                    <div class="form-group">
+                        <label>From</label>
+                        <select id="route-from"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>To</label>
+                        <select id="route-to"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>Time Period</label>
+                        <select id="route-time">
+                            <option value="morning">Morning Peak</option>
+                            <option value="afternoon">Afternoon</option>
+                            <option value="evening">Evening Peak</option>
+                            <option value="night">Night</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Algorithm</label>
+                        <div class="radio-group">
+                            <label><input type="radio" name="algorithm" value="dijkstra" checked> Dijkstra</label>
+                            <label><input type="radio" name="algorithm" value="astar"> A*</label>
+                        </div>
+                    </div>
+                    <button class="action-btn" onclick="findRoute()">Find Route</button>
+                    <button class="action-btn secondary" onclick="compareRoutes()">Compare Dijkstra vs A*</button>
+                    
+                    <div class="error-banner" id="route-error"></div>
+                    
+                    <div id="route-results" style="display:none;">
+                        <div class="card" id="route-summary">
+                            <!-- Populated dynamically -->
+                        </div>
+                        
+                        <div id="route-compare-res" style="display:none; margin-top:10px;">
+                            <table id="compare-table">
+                                <thead>
+                                    <tr><th>Metric</th><th class="th-dijk">Dijkstra</th><th class="th-astar">A*</th></tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="map-container" id="map3">
+                    <div class="loading-overlay" id="loading3"><div class="spinner"></div>Computing Route...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: Emergency -->
+        <div id="tab4" class="tab-content">
+            <div class="emergency-layout">
+                <div class="emergency-topbar">
+                    <div class="form-group">
+                        <label>Emergency Source</label>
+                        <select id="em-source"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>Emergency Target (Hospital)</label>
+                        <select id="em-target"></select>
+                    </div>
+                    <button class="action-btn" onclick="dispatchEmergency()" style="background:#e53e3e; box-shadow: 0 0 10px rgba(229,62,62,0.4);">🚨 Dispatch Emergency Vehicle</button>
+                    <div class="error-banner" id="em-error" style="margin-top:0; padding:8px;"></div>
+                </div>
+                
+                <div class="emergency-map-wrap" id="map4">
+                    <div class="loading-overlay" id="loading4"><div class="spinner" style="border-top-color:#e53e3e;"></div>Dispatching...</div>
+                </div>
+                
+                <div class="emergency-details" id="em-results" style="display:none;">
+                    <div class="big-response">
+                        <div class="title">⚡ RESPONSE TIME</div>
+                        <div class="time" id="em-time">-- mins</div>
+                        <div class="dist" id="em-dist">Distance: -- km</div>
+                    </div>
+                    
+                    <div style="font-size:14px; margin-bottom:15px; background:var(--card); padding:10px; border-radius:5px;">
+                        <b>Path:</b> <span id="em-path" style="color:#a0aec0;"></span>
+                    </div>
+                    
+                    <div class="warning-banner" id="em-warning"></div>
+                    
+                    <table id="em-table" style="margin-top:15px;">
+                        <thead>
+                            <tr><th>Intersection</th><th>Delayed Vehicles</th><th>Directions Preempted</th><th>Impact</th></tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 6: ML Forecast -->
+        <div id="tab6" class="tab-content">
+            <div class="analytics-wrap" style="padding:0; height:100%;">
+                <iframe
+                    id="ml-forecast-frame"
+                    src="/static/traffic_prediction_dashboard.html"
+                    style="width:100%; height:100%; border:none; display:block;"
+                    title="ML Traffic Forecast">
+                </iframe>
+            </div>
+        </div>
+
+    <!-- TAB 5: Analytics -->
+        <div id="tab5" class="tab-content">
+            <div class="analytics-wrap">
+                <div class="analytics-summary">
+                    <div class="stat"><h4>Optimization Gains</h4><div id="stat-pass">--</div></div>
+                    <div class="stat"><h4>Roads Maintained</h4><div id="stat-roads">--</div></div>
+                    <div class="stat"><h4>Intersections Synced</h4><div id="stat-ints">--</div></div>
+                </div>
+                
+                <div class="analytics-grid">
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>Bus Fleet Allocation</h3>
+                            <div class="algo-badge">Dynamic Programming</div>
+                        </div>
+                        <div class="chart-wrapper"><canvas id="chart1"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>Road Maintenance Priority</h3>
+                            <div class="algo-badge">0/1 Knapsack DP</div>
+                        </div>
+                        <div class="chart-wrapper"><canvas id="chart2"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>Signal Optimization</h3>
+                            <div class="algo-badge">Greedy Algorithm</div>
+                        </div>
+                        <div class="chart-wrapper"><canvas id="chart3"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-header">
+                            <h3>Traffic Flow Patterns</h3>
+                            <div class="algo-badge">Data Analysis</div>
+                        </div>
+                        <div class="chart-wrapper"><canvas id="chart4"></canvas></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="footer">
+        Cairo Transport Optimization System | CSE112 Project | Alamein International University
+    </div>
+
+    <!-- External Libraries -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+    <!-- Application Logic -->
+    <script src="/static/js/config.js"></script>
+    <script src="/static/js/state.js"></script>
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/utils.js"></script>
+    <script src="/static/js/map.js"></script>
+    
+    <!-- Tabs -->
+    <script src="/static/js/tabs/network-map.js"></script>
+    <script src="/static/js/tabs/mst.js"></script>
+    <script src="/static/js/tabs/route-planner.js"></script>
+    <script src="/static/js/tabs/emergency.js"></script>
+    <script src="/static/js/tabs/analytics.js"></script>
+    
+    <script src="/static/js/tabs/ml-forecast.js"></script>
+    
+    <!-- Main Entry -->
+    <script src="/static/js/main.js"></script>
+</body>
+</html>

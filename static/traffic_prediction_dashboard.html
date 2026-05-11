@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cairo Traffic ML Forecast</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap');
+
+  :root {
+    --bg:       #0a0c10;
+    --surface:  #111418;
+    --panel:    #161b22;
+    --border:   #21262d;
+    --accent:   #f97316;
+    --accent2:  #fb923c;
+    --text:     #e6edf3;
+    --muted:    #7d8590;
+    --green:    #3fb950;
+    --yellow:   #d29922;
+    --red:      #f85149;
+    --purple:   #a371f7;
+
+    --free:     #3fb950;
+    --moderate: #d29922;
+    --heavy:    #f97316;
+    --gridlock: #f85149;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Syne', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ─── HEADER ─── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 36px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky; top: 0; z-index: 100;
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 14px;
+  }
+  .logo-icon {
+    width: 40px; height: 40px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+  }
+  .logo h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo span { font-size: 12px; color: var(--muted); font-family: 'Space Mono', monospace; }
+
+  .badge {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    background: #1c2128;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 6px 14px;
+    color: var(--green);
+  }
+
+  /* ─── METRICS ROW ─── */
+  .metrics-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .metric-card {
+    background: var(--surface);
+    padding: 20px 28px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .metric-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .metric-value {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .metric-sub {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* ─── MAIN LAYOUT ─── */
+  .main {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 0;
+    min-height: calc(100vh - 120px);
+  }
+
+  /* ─── SIDEBAR ─── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 24px;
+    display: flex; flex-direction: column; gap: 24px;
+    overflow-y: auto;
+    max-height: calc(100vh - 120px);
+  }
+
+  .section-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* Road selector */
+  .road-select {
+    width: 100%;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    appearance: none;
+    cursor: pointer;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .road-select:focus { border-color: var(--accent); }
+
+  /* Hotspot list */
+  .hotspot-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--panel);
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: all .2s;
+    border: 1px solid transparent;
+  }
+  .hotspot-item:hover { border-color: var(--accent); transform: translateX(2px); }
+  .hotspot-item.active { border-color: var(--accent); background: #1a1208; }
+
+  .hotspot-road { font-family: 'Space Mono', monospace; font-size: 13px; font-weight: 700; }
+  .hotspot-util { font-size: 12px; color: var(--muted); }
+
+  .sev-badge {
+    font-size: 10px;
+    font-family: 'Space Mono', monospace;
+    padding: 3px 8px;
+    border-radius: 20px;
+    font-weight: 700;
+  }
+  .sev-Gridlock { background: #3d1010; color: var(--gridlock); }
+  .sev-Heavy    { background: #2d1500; color: var(--heavy); }
+  .sev-Moderate { background: #2d2200; color: var(--moderate); }
+  .sev-Free-Flow{ background: #0d2612; color: var(--free); }
+
+  /* Feature importance */
+  .feat-bar-wrap { margin-bottom: 8px; }
+  .feat-label { font-size: 12px; display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .feat-label span:last-child { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted); }
+  .feat-track {
+    height: 6px; background: var(--panel); border-radius: 3px; overflow: hidden;
+  }
+  .feat-fill {
+    height: 100%; border-radius: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--purple));
+    transition: width .6s ease;
+  }
+
+  /* ─── CONTENT AREA ─── */
+  .content {
+    padding: 28px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    overflow-y: auto;
+    max-height: calc(100vh - 120px);
+  }
+
+  .content-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .road-title { font-size: 28px; font-weight: 800; }
+  .road-meta  { font-size: 13px; color: var(--muted); font-family: 'Space Mono', monospace; }
+
+  /* ─── DAY SELECTOR ─── */
+  .day-tabs {
+    display: flex; gap: 6px; flex-wrap: wrap;
+  }
+  .day-tab {
+    padding: 7px 16px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all .2s;
+    font-family: 'Space Mono', monospace;
+  }
+  .day-tab:hover { border-color: var(--accent2); color: var(--text); }
+  .day-tab.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; }
+
+  /* ─── CHART CANVAS ─── */
+  .chart-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  .chart-panel h3 {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 20px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .chart-panel h3 .dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+  }
+
+  canvas { width: 100% !important; display: block; }
+
+  /* ─── HOURLY TIMELINE ─── */
+  .timeline {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 8px;
+  }
+  .hour-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 8px;
+    text-align: center;
+    transition: all .2s;
+    cursor: default;
+  }
+  .hour-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .hour-label  { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted); }
+  .hour-util   { font-size: 18px; font-weight: 800; margin: 4px 0; }
+  .hour-status { font-size: 10px; font-family: 'Space Mono', monospace; }
+
+  /* ─── NETWORK HEAT MAP ─── */
+  .network-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 8px;
+  }
+  .net-cell {
+    border-radius: 10px;
+    padding: 14px 12px;
+    border: 1px solid var(--border);
+    transition: all .2s;
+    cursor: pointer;
+  }
+  .net-cell:hover { transform: scale(1.02); }
+  .net-road { font-family: 'Space Mono', monospace; font-weight: 700; font-size: 13px; }
+  .net-cap  { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .net-bar  { height: 3px; border-radius: 2px; margin-top: 8px; }
+
+  /* ─── LEGEND ─── */
+  .legend {
+    display: flex; gap: 20px; align-items: center;
+    font-size: 12px; font-family: 'Space Mono', monospace;
+  }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+
+  /* ─── SCROLLBAR ─── */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🚦</div>
+    <div>
+      <h1>Cairo Traffic ML Forecast</h1>
+      <span>Random Forest + Gradient Boosting Ensemble</span>
+    </div>
+  </div>
+  <div class="badge">● LIVE MODEL · R² = 0.9894</div>
+</header>
+
+<div class="metrics-bar">
+  <div class="metric-card">
+    <div class="metric-label">Model R²</div>
+    <div class="metric-value">98.9%</div>
+    <div class="metric-sub">Ensemble (RF + GB + Ridge)</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">MAE (utilisation)</div>
+    <div class="metric-value">2.1%</div>
+    <div class="metric-sub">Mean Absolute Error</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Roads Monitored</div>
+    <div class="metric-value">28</div>
+    <div class="metric-sub">Cairo network segments</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Critical Hotspots</div>
+    <div class="metric-value" style="color:var(--red)">3</div>
+    <div class="metric-sub">Gridlock risk at peak</div>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div>
+      <div class="section-title">Select Road</div>
+      <select class="road-select" id="roadSelect" onchange="selectRoad(this.value)"></select>
+    </div>
+
+    <div>
+      <div class="section-title">Congestion Hotspots (Peak Hours)</div>
+      <div id="hotspotList"></div>
+    </div>
+
+    <div>
+      <div class="section-title">Feature Importance (Random Forest)</div>
+      <div id="featImportance"></div>
+    </div>
+
+    <div>
+      <div class="section-title">Legend</div>
+      <div class="legend" style="flex-direction:column; gap:8px; align-items:flex-start;">
+        <div><span class="legend-dot" style="background:var(--free)"></span>Free Flow (&lt;60%)</div>
+        <div><span class="legend-dot" style="background:var(--moderate)"></span>Moderate (60–80%)</div>
+        <div><span class="legend-dot" style="background:var(--heavy)"></span>Heavy (80–100%)</div>
+        <div><span class="legend-dot" style="background:var(--gridlock)"></span>Gridlock (&gt;100%)</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- CONTENT -->
+  <div class="content">
+
+    <div class="content-header">
+      <div>
+        <div class="road-title" id="roadTitle">Road 1-3</div>
+        <div class="road-meta" id="roadMeta">Maadi → Downtown Cairo · 8.5 km · Capacity 3,000 veh/h · Condition 7/10</div>
+      </div>
+      <div>
+        <div style="font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:8px;">DAY OF WEEK</div>
+        <div class="day-tabs" id="dayTabs"></div>
+      </div>
+    </div>
+
+    <!-- TIME SERIES CHART -->
+    <div class="chart-panel">
+      <h3><span class="dot"></span>24-Hour Congestion Forecast · Capacity Utilisation (%)</h3>
+      <canvas id="forecastChart" height="220"></canvas>
+    </div>
+
+    <!-- HOURLY BREAKDOWN -->
+    <div class="chart-panel">
+      <h3><span class="dot" style="background:var(--purple)"></span>Hourly Breakdown</h3>
+      <div class="timeline" id="timeline"></div>
+    </div>
+
+    <!-- NETWORK HEATMAP -->
+    <div class="chart-panel">
+      <h3><span class="dot" style="background:var(--green)"></span>Network Heatmap · All Roads at Selected Hour</h3>
+      <div style="margin-bottom:16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+        <span style="font-size:12px;color:var(--muted);font-family:'Space Mono',monospace;">SHOW HOUR:</span>
+        <select id="heatHour" class="road-select" style="width:auto;padding:6px 12px;" onchange="renderHeatmap()">
+          <option value="8">08:00 Morning Peak</option>
+          <option value="14">14:00 Afternoon</option>
+          <option value="18">18:00 Evening Peak</option>
+          <option value="23">23:00 Night</option>
+        </select>
+      </div>
+      <div class="network-grid" id="networkHeat"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ─── DATA (from ML model output) ───────────────────────────────────────────
+
+const ROADS = [
+  {id:'1-3',  from:'Maadi',      to:'Downtown Cairo', dist:8.5,  cap:3000, cond:7},
+  {id:'1-8',  from:'Maadi',      to:'Giza',           dist:6.2,  cap:2500, cond:6},
+  {id:'2-3',  from:'Nasr City',  to:'Downtown Cairo', dist:5.9,  cap:2800, cond:8},
+  {id:'2-5',  from:'Nasr City',  to:'Heliopolis',     dist:4.0,  cap:3200, cond:9},
+  {id:'3-5',  from:'Downtown',   to:'Heliopolis',     dist:6.1,  cap:3500, cond:7},
+  {id:'3-6',  from:'Downtown',   to:'Zamalek',        dist:3.2,  cap:2000, cond:8},
+  {id:'3-9',  from:'Downtown',   to:'Mohandessin',    dist:4.5,  cap:2600, cond:6},
+  {id:'3-10', from:'Downtown',   to:'Node 10',        dist:3.8,  cap:2400, cond:7},
+  {id:'4-2',  from:'New Cairo',  to:'Nasr City',      dist:15.2, cap:3800, cond:9},
+  {id:'4-14', from:'New Cairo',  to:'Node 14',        dist:5.3,  cap:3000, cond:10},
+  {id:'5-11', from:'Heliopolis', to:'Node 11',        dist:7.9,  cap:3100, cond:7},
+  {id:'6-9',  from:'Zamalek',    to:'Mohandessin',    dist:2.2,  cap:1800, cond:8},
+  {id:'7-8',  from:'6th October','to':'Giza',         dist:24.5, cap:3500, cond:8},
+  {id:'7-15', from:'6th October','to':'Node 15',      dist:9.8,  cap:3000, cond:9},
+  {id:'8-10', from:'Giza',       to:'Node 10',        dist:3.3,  cap:2200, cond:7},
+  {id:'8-12', from:'Giza',       to:'Node 12',        dist:14.8, cap:2600, cond:5},
+  {id:'9-10', from:'Mohandessin','to':'Node 10',      dist:2.1,  cap:1900, cond:7},
+  {id:'10-11',from:'Node 10',    to:'Node 11',        dist:8.7,  cap:2400, cond:6},
+  {id:'11-F2',from:'Node 11',    to:'Freeway 2',      dist:3.6,  cap:2200, cond:7},
+  {id:'12-1', from:'Node 12',    to:'Maadi',          dist:12.7, cap:2800, cond:6},
+  {id:'13-4', from:'Node 13',    to:'New Cairo',      dist:45.0, cap:4000, cond:10},
+  {id:'14-13',from:'Node 14',    to:'Node 13',        dist:35.5, cap:3800, cond:9},
+  {id:'15-7', from:'Node 15',    to:'6th October',    dist:9.8,  cap:3000, cond:9},
+  {id:'F1-5', from:'Freeway 1',  to:'Heliopolis',     dist:7.5,  cap:3500, cond:9},
+  {id:'F1-2', from:'Freeway 1',  to:'Nasr City',      dist:9.2,  cap:3200, cond:8},
+  {id:'F2-3', from:'Freeway 2',  to:'Downtown Cairo', dist:2.5,  cap:2000, cond:7},
+  {id:'F7-15',from:'Freeway 7',  to:'Node 15',        dist:8.3,  cap:2800, cond:8},
+  {id:'F8-4', from:'Freeway 8',  to:'New Cairo',      dist:6.1,  cap:3000, cond:9},
+];
+
+// Base utilisation at each of 4 periods from ML model
+const BASE_UTIL = {
+  '1-3':  [0.933,0.500,0.867,0.267], '1-8':  [0.880,0.480,0.840,0.240],
+  '2-3':  [0.964,0.500,0.893,0.250], '2-5':  [0.938,0.500,0.875,0.203],
+  '3-5':  [0.914,0.486,0.886,0.229], '3-6':  [0.900,0.700,0.950,0.250],
+  '3-9':  [0.923,0.500,0.846,0.212], '3-10': [0.958,0.500,0.875,0.208],
+  '4-2':  [0.947,0.474,0.868,0.197], '4-14': [0.933,0.533,0.867,0.200],
+  '5-11': [0.935,0.484,0.871,0.210], '6-9':  [0.944,0.722,1.000,0.250],
+  '7-8':  [0.914,0.486,0.857,0.200], '7-15': [0.933,0.500,0.867,0.200],
+  '8-10': [0.909,0.500,0.864,0.205], '8-12': [0.923,0.500,0.846,0.173],
+  '9-10': [0.947,0.632,0.895,0.211], '10-11':[0.917,0.542,0.875,0.208],
+  '11-F2':[0.955,0.545,0.909,0.205], '12-1': [0.929,0.500,0.857,0.196],
+  '13-4': [0.950,0.500,0.875,0.200], '14-13':[0.947,0.500,0.868,0.197],
+  '15-7': [0.933,0.500,0.867,0.200], 'F1-5': [0.943,0.629,0.886,0.343],
+  'F1-2': [0.938,0.625,0.875,0.344], 'F2-3': [0.950,0.800,0.900,0.450],
+  'F7-15':[0.929,0.536,0.857,0.196], 'F8-4': [0.933,0.533,0.867,0.200],
+};
+
+// Day multipliers (Mon–Sun)
+const DAY_MULT = [
+  [1.00,1.00,1.00,1.00], [1.02,1.01,1.03,0.98],
+  [1.05,1.03,1.04,0.97], [1.03,1.02,1.02,0.99],
+  [0.85,1.10,0.90,1.05], [0.70,0.90,0.80,0.95],
+  [0.80,0.95,0.88,0.97],
+];
+const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+
+const HOURS   = [0,6,7,8,9,10,12,14,16,17,18,19,20,22,23];
+const FEAT_IMP = {
+  'cos_hour':0.389, 'hour':0.275, 'period':0.229,
+  'day_of_week':0.028, 'sin_day':0.025, 'is_weekend':0.014,
+  'capacity':0.011, 'distance_km':0.010,
+};
+const HOTSPOTS = [
+  {road:'6-9',  util:1.017, sev:'Gridlock'},
+  {road:'11-F2',util:0.968, sev:'Heavy'},
+  {road:'F2-3', util:0.967, sev:'Heavy'},
+  {road:'3-6',  util:0.957, sev:'Heavy'},
+  {road:'3-10', util:0.951, sev:'Heavy'},
+  {road:'9-10', util:0.947, sev:'Heavy'},
+  {road:'2-3',  util:0.947, sev:'Heavy'},
+  {road:'F1-5', util:0.946, sev:'Heavy'},
+  {road:'F1-2', util:0.944, sev:'Heavy'},
+  {road:'8-10', util:0.942, sev:'Heavy'},
+];
+
+// ─── HELPERS ────────────────────────────────────────────────────────────────
+
+function periodFor(h) {
+  if (h < 12) return 0; // morning
+  if (h < 16) return 1; // afternoon
+  if (h < 21) return 2; // evening
+  return 3;             // night
+}
+
+function getUtil(roadId, hour, dayIdx) {
+  const base = BASE_UTIL[roadId];
+  if (!base) return 0.5;
+  const p   = periodFor(hour);
+  const dm  = DAY_MULT[dayIdx][p];
+  return Math.min(base[p] * dm, 1.6);
+}
+
+function sevColor(u) {
+  if (u >= 1.0) return getComputedStyle(document.documentElement).getPropertyValue('--gridlock').trim();
+  if (u >= 0.8) return getComputedStyle(document.documentElement).getPropertyValue('--heavy').trim();
+  if (u >= 0.6) return getComputedStyle(document.documentElement).getPropertyValue('--moderate').trim();
+  return getComputedStyle(document.documentElement).getPropertyValue('--free').trim();
+}
+
+function sevLabel(u) {
+  if (u >= 1.0) return 'Gridlock';
+  if (u >= 0.8) return 'Heavy';
+  if (u >= 0.6) return 'Moderate';
+  return 'Free';
+}
+
+// ─── STATE ──────────────────────────────────────────────────────────────────
+
+let selectedRoad = '1-3';
+let selectedDay  = 2;   // Wednesday
+let chartInst    = null;
+
+// ─── INIT ───────────────────────────────────────────────────────────────────
+
+function init() {
+  // Road select
+  const sel = document.getElementById('roadSelect');
+  ROADS.forEach(r => {
+    const o = document.createElement('option');
+    o.value = r.id;
+    o.text  = `${r.id} · ${r.from} → ${r.to}`;
+    if (r.id === selectedRoad) o.selected = true;
+    sel.appendChild(o);
+  });
+
+  // Hotspots
+  const hl = document.getElementById('hotspotList');
+  HOTSPOTS.forEach(h => {
+    const div = document.createElement('div');
+    div.className = 'hotspot-item' + (h.road === selectedRoad ? ' active' : '');
+    div.id = 'hs-' + h.road.replace(/\W/g,'_');
+    div.onclick = () => selectRoad(h.road);
+    div.innerHTML = `
+      <div>
+        <div class="hotspot-road">${h.road}</div>
+        <div class="hotspot-util">${(h.util*100).toFixed(1)}% avg peak util.</div>
+      </div>
+      <span class="sev-badge sev-${h.sev}">${h.sev}</span>
+    `;
+    hl.appendChild(div);
+  });
+
+  // Feature importance
+  const fi = document.getElementById('featImportance');
+  const maxFI = Math.max(...Object.values(FEAT_IMP));
+  Object.entries(FEAT_IMP).forEach(([k,v]) => {
+    const pct = (v/maxFI*100).toFixed(0);
+    fi.innerHTML += `
+      <div class="feat-bar-wrap">
+        <div class="feat-label"><span>${k}</span><span>${(v*100).toFixed(1)}%</span></div>
+        <div class="feat-track"><div class="feat-fill" style="width:${pct}%"></div></div>
+      </div>`;
+  });
+
+  // Day tabs
+  const dt = document.getElementById('dayTabs');
+  DAYS.forEach((d,i) => {
+    const btn = document.createElement('button');
+    btn.className = 'day-tab' + (i===selectedDay?' active':'');
+    btn.textContent = d;
+    btn.onclick = () => selectDay(i);
+    dt.appendChild(btn);
+  });
+
+  render();
+}
+
+function selectRoad(id) {
+  selectedRoad = id;
+  document.getElementById('roadSelect').value = id;
+  document.querySelectorAll('.hotspot-item').forEach(el => el.classList.remove('active'));
+  const hs = document.getElementById('hs-' + id.replace(/\W/g,'_'));
+  if (hs) hs.classList.add('active');
+  render();
+}
+
+function selectDay(d) {
+  selectedDay = d;
+  document.querySelectorAll('.day-tab').forEach((b,i) => b.classList.toggle('active', i===d));
+  render();
+}
+
+function render() {
+  const road = ROADS.find(r => r.id === selectedRoad) || ROADS[0];
+  document.getElementById('roadTitle').textContent = `Road ${road.id}`;
+  document.getElementById('roadMeta').textContent =
+    `${road.from} → ${road.to} · ${road.dist} km · Cap. ${road.cap.toLocaleString()} veh/h · Condition ${road.cond}/10`;
+
+  renderChart(road);
+  renderTimeline(road);
+  renderHeatmap();
+}
+
+// ─── CHART ──────────────────────────────────────────────────────────────────
+
+function renderChart(road) {
+  const utils = HOURS.map(h => (getUtil(road.id, h, selectedDay) * 100).toFixed(1));
+  const colors = HOURS.map(h => sevColor(getUtil(road.id, h, selectedDay)));
+
+  const canvas = document.getElementById('forecastChart');
+  const ctx    = canvas.getContext('2d');
+
+  if (chartInst) { chartInst.destroy(); }
+
+  // Manual draw
+  const W = canvas.offsetWidth || 800, H = 220;
+  canvas.width  = W * window.devicePixelRatio;
+  canvas.height = H * window.devicePixelRatio;
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+  const pad = {l:50, r:20, t:20, b:40};
+  const cw = W - pad.l - pad.r;
+  const ch = H - pad.t - pad.b;
+
+  const maxU = 120;
+  const n = HOURS.length;
+
+  // Grid lines
+  [0,60,80,100,120].forEach(v => {
+    const y = pad.t + ch - (v/maxU)*ch;
+    ctx.strokeStyle = v===100 ? '#f8514933' : '#21262d';
+    ctx.lineWidth   = v===100 ? 1.5 : 1;
+    ctx.setLineDash(v===100 ? [4,4] : []);
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(pad.l+cw,y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#7d8590';
+    ctx.font = '10px Space Mono, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(v+'%', pad.l-6, y+4);
+  });
+
+  // Area gradient
+  const xs = HOURS.map((_, i) => pad.l + (i/(n-1))*cw);
+  const ys = utils.map(u => pad.t + ch - (parseFloat(u)/maxU)*ch);
+
+  const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t+ch);
+  grad.addColorStop(0, '#f9731640');
+  grad.addColorStop(1, '#f9731600');
+
+  ctx.beginPath();
+  ctx.moveTo(xs[0], pad.t+ch);
+  xs.forEach((x,i) => ctx.lineTo(x, ys[i]));
+  ctx.lineTo(xs[n-1], pad.t+ch);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  ctx.moveTo(xs[0], ys[0]);
+  for (let i=1; i<n; i++) {
+    const mx = (xs[i-1]+xs[i])/2;
+    ctx.bezierCurveTo(mx,ys[i-1], mx,ys[i], xs[i],ys[i]);
+  }
+  ctx.strokeStyle = '#f97316';
+  ctx.lineWidth   = 2.5;
+  ctx.stroke();
+
+  // Dots
+  xs.forEach((x,i) => {
+    const u = parseFloat(utils[i])/100;
+    ctx.beginPath();
+    ctx.arc(x, ys[i], 5, 0, Math.PI*2);
+    ctx.fillStyle   = sevColor(u);
+    ctx.strokeStyle = '#0a0c10';
+    ctx.lineWidth   = 2;
+    ctx.fill();
+    ctx.stroke();
+  });
+
+  // X labels
+  ctx.fillStyle   = '#7d8590';
+  ctx.font        = '10px Space Mono, monospace';
+  ctx.textAlign   = 'center';
+  HOURS.forEach((h, i) => {
+    ctx.fillText(h.toString().padStart(2,'0')+'h', xs[i], H-pad.b+16);
+  });
+
+  // 100% label
+  const y100 = pad.t + ch - (100/maxU)*ch;
+  ctx.fillStyle = '#f85149';
+  ctx.textAlign = 'right';
+  ctx.font = '10px Space Mono, monospace';
+  ctx.fillText('CAPACITY', pad.l+cw, y100-6);
+}
+
+// ─── TIMELINE ───────────────────────────────────────────────────────────────
+
+function renderTimeline(road) {
+  const tl = document.getElementById('timeline');
+  tl.innerHTML = '';
+  HOURS.forEach(h => {
+    const u = getUtil(road.id, h, selectedDay);
+    const col = sevColor(u);
+    const card = document.createElement('div');
+    card.className = 'hour-card';
+    card.style.borderColor = col + '55';
+    card.innerHTML = `
+      <div class="hour-label">${String(h).padStart(2,'0')}:00</div>
+      <div class="hour-util" style="color:${col}">${(u*100).toFixed(0)}%</div>
+      <div class="hour-status" style="color:${col}">${sevLabel(u)}</div>
+    `;
+    tl.appendChild(card);
+  });
+}
+
+// ─── HEATMAP ────────────────────────────────────────────────────────────────
+
+function renderHeatmap() {
+  const hour = parseInt(document.getElementById('heatHour').value);
+  const grid = document.getElementById('networkHeat');
+  grid.innerHTML = '';
+
+  ROADS.forEach(road => {
+    const u   = getUtil(road.id, hour, selectedDay);
+    const col = sevColor(u);
+    const alpha = 0.15 + u * 0.20;
+    const cell = document.createElement('div');
+    cell.className = 'net-cell';
+    cell.style.background = col + Math.round(alpha*255).toString(16).padStart(2,'0');
+    cell.style.borderColor = col + '44';
+    cell.onclick = () => selectRoad(road.id);
+    cell.innerHTML = `
+      <div class="net-road" style="color:${col}">${road.id}</div>
+      <div class="net-cap">${road.from.substring(0,8)}→${road.to.substring(0,8)}</div>
+      <div class="net-bar" style="background:${col};width:${Math.min(u*100,100)}%"></div>
+      <div style="font-family:'Space Mono',monospace;font-size:12px;margin-top:6px;color:${col};font-weight:700">${(u*100).toFixed(0)}%</div>
+    `;
+    grid.appendChild(cell);
+  });
+}
+
+window.addEventListener('load', init);
+window.addEventListener('resize', () => {
+  const road = ROADS.find(r => r.id === selectedRoad) || ROADS[0];
+  renderChart(road);
+});
+</script>
+</body>
+</html>
